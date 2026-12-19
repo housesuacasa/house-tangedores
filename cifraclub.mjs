@@ -47,9 +47,7 @@ function extractReaderScore(markdown, url) {
     let plainLine = line.replace(/\u200b/g,'');
     plainLine = plainLine.replace(/\*\*([^*\n]+)\*\*/g, (_, symbol, index) => {
       const clean = symbol.trim();
-      if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(clean)) {
-        marks.push({line:lineIndex,position:index,symbol:clean});
-      }
+      if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(clean)) marks.push({line:lineIndex,position:index,symbol:clean});
       return symbol;
     });
     return plainLine.replace(/\s+$/,'').trim();
@@ -101,10 +99,9 @@ export async function readCifraClub(value) {
       const mobile = new URL(initialUrl);
       mobile.hostname = 'm.cifraclub.com.br';
       candidates.push(mobile);
+      candidates.push(`https://r.jina.ai/http://${initialUrl.hostname}${initialUrl.pathname}`);
     }
-    candidates.push(`https://r.jina.ai/http://${initialUrl.hostname}${initialUrl.pathname}`);
     for (const candidate of candidates) {
-      const proxy = typeof candidate === 'string';
       let url = candidate;
       try {
         for (let redirects=0; redirects<5; redirects++) {
@@ -149,5 +146,4 @@ export async function readCifraClub(value) {
   }
   throw lastError;
 }
-
 
