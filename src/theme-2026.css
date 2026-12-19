@@ -2567,3 +2567,5 @@ html[data-theme] .lesson-quiz input{accent-color:#00aaa8!important}
 }
 
 .import-page .import-audio-card #import-audio-search::placeholder{color:#20262b!important;opacity:1}
+
+.import-page .form-feedback.error{display:block!important;grid-column:1 / -1!important;margin:8px 0 0!important;padding:10px 12px;border-radius:10px;color:#a61b1b;background:#fff1f1;border:1px solid #f3b5b5}

@@ -2084,7 +2084,7 @@ async function importFromUrl(pasted) {
       if (!text.trim()) throw new Error('Cole o trecho da música com a letra e as cifras.');
       payload = {text,title:document.querySelector('#paste-title').value.trim()};
     } else {
-      if(feedback){feedback.hidden = false;
+      if(feedback){feedback.hidden = false; feedback.classList.remove('error');
       feedback.textContent = 'Lendo a cifra…';}
       const response = await fetch('/api/import/url', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
       if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('O servidor do app não respondeu à importação. Abra o app pelo atalho e tente novamente.');
@@ -2113,7 +2113,7 @@ async function importFromUrl(pasted) {
     feedback.textContent = 'Revise a letra e as cifras. A música só será adicionada à biblioteca ao clicar em Salvar música. Cancelar descarta esta revisão.';}
     openEditor(imported, undefined, { importedDraft: true });
   } catch (error) {
-    if(feedback){feedback.hidden = false;
+    if(feedback){feedback.hidden = false; feedback.classList.add('error');
     feedback.textContent = (error instanceof TypeError ? 'Não foi possível conectar ao servidor do app.' : error.message) + (pasted ? '' : ' Você também pode copiar a cifra no site e colá-la abaixo.');}
     document.querySelector('#paste-score')?.setAttribute('open','');
   } finally {
