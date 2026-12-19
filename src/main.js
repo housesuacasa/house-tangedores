@@ -1342,7 +1342,22 @@ function bindLessonQuizEditor(){
 }
 
 function bindEvents() {
-
+  // Garante a importação mesmo se outro editor opcional interromper os demais listeners.
+  if (!document.documentElement.dataset.importUrlDelegated) {
+    document.addEventListener('click', event => {
+      const button = event.target.closest?.('#import-url-submit');
+      if (!button) return;
+      event.preventDefault();
+      void importFromUrl(false);
+    }, true);
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.target?.id !== 'import-url') return;
+      event.preventDefault();
+      void importFromUrl(false);
+    }, true);
+    document.documentElement.dataset.importUrlDelegated = 'true';
+  }
+    applyBranding(isAdmin);
   bindLessonQuizEditor();
   document.querySelector('.app-shell')?.addEventListener('click',event=>{
     let changed=false;
