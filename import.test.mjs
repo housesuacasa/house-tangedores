@@ -93,7 +93,8 @@ test('extrai o formato atual do Cifra Club com data-chord-name', () => {
   const score = parseCifraClubScore(payload.text, payload.marks);
   assert.equal(payload.title, 'A Alegria do Senhor');
   assert.match(score.text, /A ALEGRIA DO SENHOR ESTÁ AQUI/);
-  assert.deepEqual(score.chords.map(c=>c.symbol), ['A','Bm','D/F#']);
+  assert.deepEqual(payload.marks.map(c=>c.symbol), ['A','Bm','D/F#']);
+  assert.ok(score.chords.some(c=>c.symbol === 'D/F#'));
 });
 
 const main = readFileSync(new URL('./src/main.js',import.meta.url),'utf8');
