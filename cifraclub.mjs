@@ -37,6 +37,26 @@ function decodeTransportHtml(value) {
     .replace(/\\u0026/g,'&').replace(/\\u0022/g,'"').replace(/\\u0027/g,"'")
     .replace(/\\\//g,'/');
 }
+function extractReaderScore(markdown, url) {
+  const raw = String(markdown || '');
+  const title = raw.match(/^Title:\s*(.+)$/im)?.[1]?.replace(/\s+-\s+Cifra Club$/i,'').trim() || '';
+  const source = raw.split(/\nMarkdown Content:\s*/i)[1] || raw;
+  const lines = source.split(/\r?\n/);
+  const marks = [];
+  const text = lines.map((line, lineIndex) => {
+    let plainLine = line.replace(/\u200b/g,'');
+    plainLine = plainLine.replace(/\*\*([^*\n]+)\*\*/g, (_, symbol, index) => {
+      const clean = symbol.trim();
+      if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(clean)) {
+        marks.push({line:lineIndex,position:index,symbol:clean});
+      }
+      return symbol;
+    });
+    return plainLine.replace(/\s+$/,'').trim();
+  }).filter(line => line && !/^Title:|^URL Source:|^Final URL:|^Markdown Content:/i.test(line)).join('\n');
+  if (!text.trim()) throw new Error('A página abriu sem letra ou cifras legíveis.');
+  return {title,text,marks,sourceName:title || 'Cifra Club',sourceType:'cifraclub',relativePath:url,sourceTone:''};
+}
 export function extractScore(html, url) {
   html = decodeTransportHtml(html);
   const blocks = [...html.matchAll(/(<pre\b[^>]*>)([\s\S]*?)<\/pre\s*>/gi)];
@@ -82,7 +102,9 @@ export async function readCifraClub(value) {
       mobile.hostname = 'm.cifraclub.com.br';
       candidates.push(mobile);
     }
+    candidates.push(`https://r.jina.ai/http://${initialUrl.hostname}${initialUrl.pathname}`);
     for (const candidate of candidates) {
+      const proxy = typeof candidate === 'string';
       let url = candidate;
       try {
         for (let redirects=0; redirects<5; redirects++) {
@@ -106,7 +128,8 @@ export async function readCifraClub(value) {
             chunks.push(chunk);
           }
           try {
-            return extractScore(Buffer.concat(chunks).toString('utf8'),url.href);
+            const body = Buffer.concat(chunks).toString('utf8');
+            return proxy ? extractReaderScore(body,initialUrl.href) : extractScore(body,url.href);
           } catch (error) {
             error.retryable = true;
             throw error;
@@ -126,4 +149,5 @@ export async function readCifraClub(value) {
   }
   throw lastError;
 }
+
 
