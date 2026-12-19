@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 65776)
-Total output lines: 2427
-
 import './style.css';
 import './theme-2026.css';
 import {applyBranding,loadBranding} from './branding.js';
@@ -893,7 +890,364 @@ function renderServiceDialog(){
   const event=serviceEvents.find(item=>item.id===editingServiceId),type=event?.type||editingServiceType||"cult",meeting=type==="meeting",rehearsal=type==="rehearsal";
   const limited=!isAdmin;if(!(isAdmin||event?.canManageSongs))return "";
   const selected=new Set(event?.songIds||[]),eligible=adminUsers.filter(user=>userRoles(user).some(role=>["member","editor","minister","admin"].includes(role)));
-  const descriptionField=rehearsal||meeting?'<label class="form-label full-field">'+(meeting?"Observação (opcional)":"Descrição e finalidade")+'<textarea id="service-description" rows="3" '+(rehearsal?"required ":"")+'placeholder="Adicione uma observação, se dese…15776 tokens truncated…sList.add('reorder-origin');
+  const descriptionField=rehearsal||meeting?'<label class="form-label full-field">'+(meeting?"Observação (opcional)":"Descrição e finalidade")+'<textarea id="service-description" rows="3" '+(rehearsal?"required ":"")+'placeholder="Adicione uma observação, se desejar.">'+esc(event?.description||"")+'</textarea></label>':"";
+  const mainFields=limited?"":descriptionField+'<div class="service-main-fields"><label class="form-label">Data <small>Obrigatório</small><input id="service-date" type="date" value="'+esc(event?.date||"")+'" required></label><label class="form-label">Horário <small>'+(rehearsal||meeting?"Obrigatório":"Padrão: 18:00")+'</small><input id="service-time" type="time" value="'+esc(event?.serviceTime||(rehearsal?"19:30":"18:00"))+'" required></label>'+(meeting?'<label class="form-label">Local <small>Obrigatório</small><input id="service-location" type="text" value="'+esc(event?.location||"")+'" placeholder="Informe o local da reunião" required></label>':"")+(!rehearsal&&!meeting?'<label class="form-label">Data e horário do ensaio <small>Padrão: 16:30 no mesmo dia</small><input id="service-rehearsal" type="datetime-local" value="'+esc(event?.rehearsalAt||"")+'"></label><label class="form-label">Direção do louvor <small>Opcional</small><select id="service-minister"><option value="">Definir depois</option>'+eligible.map(user=>'<option value="'+esc(user.id)+'" '+(event?.ministerId===user.id?"selected":"")+'>'+esc(user.name)+'</option>').join("")+'</select></label>':"")+'</div>';
+  const selectedSongFields=meeting?"":'<p class="service-category-help">'+(rehearsal?"Selecione as músicas e escolha o tom utilizado no ensaio.":"Selecione as músicas, escolha o tom e informe se cada uma pertence ao Pré-culto, Culto, Oferta ou Backup.")+'</p><label class="search-box service-song-search"><span>⌕</span><input id="service-song-search" type="search" placeholder="Pesquisar música"></label><div class="service-song-picker">'+sortedSongs(songs).map(song=>{const checked=selected.has(song.id),key=serviceSongKey(event,song),category=event?.songCategories?.[song.id]||"cult";return '<div class="service-song-option '+(checked?"selected":"")+'" data-service-option data-title="'+esc(normalizedSongTitle(song.title))+'"><label class="service-song-check"><input type="checkbox" name="service-song" value="'+esc(song.id)+'" '+(checked?"checked":"")+'><span>'+esc(song.title)+'</span></label><div class="service-song-settings"><label class="service-key-select"><span>Tom</span><select data-service-key="'+esc(song.id)+'" '+(checked?"":"disabled")+'>'+keys.map(value=>'<option value="'+value+'" '+(value===key?"selected":"")+'>'+value+'</option>').join("")+'</select></label>'+(!rehearsal?'<label class="service-category-select"><span>Categoria</span><select data-service-category="'+esc(song.id)+'" '+(checked?"":"disabled")+'>'+Object.entries(serviceSongCategoryLabels).map(([value,label])=>'<option value="'+value+'" '+(value===category?"selected":"")+'>'+label+'</option>').join("")+'</select></label>':"")+'</div></div>';}).join("")+'</div>';
+  const typeLabel=meeting?"reunião":rehearsal?"ensaio":"culto";
+  return '<dialog id="service-dialog" class="dialog service-dialog"><form id="service-form" data-event-type="'+type+'" data-limited="'+limited+'"><div class="dialog-head"><div><p class="eyebrow">PROGRAMAÇÃO DE EVENTOS</p><h2>'+(limited?"Organizar músicas do culto":meeting?(event?"Editar reunião":"Programar Reunião de Músicos"):(event?"Editar ":"Criar ")+typeLabel)+'</h2></div><button class="icon-button" type="button" id="service-close">×</button></div>'+mainFields+selectedSongFields+'<p class="auth-error" id="service-error"></p><div class="dialog-actions"><button class="secondary-button" type="button" id="service-cancel">Cancelar</button><button class="primary-button" type="submit">'+(meeting?"Programar reunião":"Salvar e atualizar para todos")+'</button></div></form></dialog>';
+}
+
+function renderEditPage() {
+  const current = currentSong();
+  if (current) return renderSong(current, true);
+  const matching = sortedSongs(songs.filter((song) => songMatches(song, query)));
+  const list = query ? matching : activeLetter ? matching.filter((song) => initialLetter(song.title) === activeLetter) : [];
+  const pendingChords = songs.filter(songNeedsChords).length;
+  const pendingReview = songs.filter(song => song.needsReview).length;
+  const heading = query ? 'Resultados da busca' : activeLetter ? `Músicas com ${esc(activeLetter)}` : 'Escolha uma letra';
+  return `<section class="catalog-page"><p class="eyebrow">ÁREA RESTRITA · ADMINISTRADOR</p><h1 class="page-title">Editar músicas</h1><label class="search-box catalog-search"><span>⌕</span><input id="search" type="search" placeholder="Buscar título, frase ou palavra" value="${esc(query)}" /></label><p class="quiet-note">Escolha uma letra ou pesquise uma música. Clique no nome ou no lápis para abrir o editor completo de letra e cifras.</p><div class="review-summaries">${pendingChords ? `<p class="chord-review-summary"><strong>${pendingChords}</strong> ${pendingChords === 1 ? 'música precisa' : 'músicas precisam'} ser cifrada${pendingChords === 1 ? '' : 's'}.</p>` : ''}${pendingReview ? `<p class="manual-review-summary"><strong>${pendingReview}</strong> ${pendingReview === 1 ? 'música marcada' : 'músicas marcadas'} para revisar.</p>` : ''}</div><h2 class="section-title">Pastas por letra</h2>${renderLetterGrid()}<section class="catalog-results"><div class="results-heading"><h2>${heading}</h2>${activeLetter && !query ? `<button class="text-button" id="clear-letter">Ver todas as letras</button>` : ''}</div>${list.length || query || activeLetter ? renderSongRows(list, true) : '<p class="quiet-note">Clique em uma letra para carregar somente as músicas correspondentes.</p>'}</section></section>`;
+}
+
+function renderImportPage(){
+  if(!canEditSongs())return '<section class="catalog-page"><p class="eyebrow">IMPORTAÇÃO</p><h1 class="page-title">Importar músicas</h1><div class="access-card"><span class="access-icon">🔒</span><h2>Acesso restrito</h2><p>Esta área está disponível para administradores e editores de música.</p></div></section>';
+  const audioCard=isAdmin?`<article class="import-card import-bar import-audio-card"><div class="import-bar-copy"><span class="import-card-icon">♫</span><div><h2>Áudio</h2><p>Pesquise por uma música, selecione e escolha o arquivo de áudio a ser vinculado.</p></div></div><div class="import-bar-controls"><label class="import-inline-label">Pesquisar música<div class="audio-search-wrap"><input id="import-audio-search" class="text-input" type="search" placeholder="Digite uma palavra ou frase da letra para localizar a música" autocomplete="off"><div id="import-audio-results" class="audio-result-list" hidden></div><input id="import-audio-song" type="hidden"></div></label><input id="import-audio-file" type="file" accept="audio/*,video/webm" hidden><button id="import-audio-choose" type="button" class="secondary-button">Escolher áudio</button><button id="import-audio-attach" type="button" class="primary-button" disabled>Vincular áudio à música selecionada</button></div><p id="import-audio-feedback" class="form-feedback" aria-live="polite"></p></article>`:'';
+  return `<section class="catalog-page import-page"><p class="eyebrow">BIBLIOTECA COMPARTILHADA</p><h1 class="page-title">Importar músicas</h1><div class="import-cards"><article class="import-card import-bar import-file-card"><div class="import-bar-copy"><span class="import-card-icon">▤</span><div><h2>Importar arquivo</h2><p>Arquivos suportados: .docx .pdf e .ppt</p></div></div><div class="import-bar-controls"><input id="file-input" type="file" accept=".doc,.docx,.pdf,.ppt,.pptx" multiple hidden><input id="folder-input" type="file" accept=".doc,.docx,.pdf,.ppt,.pptx" webkitdirectory directory multiple hidden><button id="import-files" type="button" class="primary-button">Escolher arquivos</button><button id="import-folder" type="button" class="secondary-button">Escolher pasta</button></div></article><article class="import-card import-bar import-link-card"><div class="import-bar-copy"><span class="import-card-icon">↗</span><div><h2>Link do Cifra Club</h2><p>Endereço da música</p></div></div><div class="import-bar-controls"><input id="import-url" class="text-input" type="url" placeholder="https://www.cifraclub.com.br/..."><button id="import-url-submit" type="button" class="primary-button">Importar</button></div><p id="url-feedback" class="form-feedback" hidden></p></article>${audioCard}</div><div id="import-results"></div></section>`;
+}
+
+function renderChordsPage() {
+  const catalog = chordCatalogSymbols();
+  if (!catalog.includes(chordEditorSymbol)) chordEditorSymbol = catalog.find(symbol => chordBase(symbol) === chordBase(chordEditorSymbol)) || catalog[0] || 'C';
+  const loadedKey = `${chordEditorSymbol}:${chordEditorInstrument}`;
+  if (loadedKey !== chordEditorLoadedKey) {
+    chordEditorState = structuredClone(chordDefinition(chordEditorSymbol, chordEditorInstrument));
+    chordEditorLoadedKey = loadedKey;
+  }
+  const guitar = chordEditorInstrument === 'violao';
+  const helpText = guitar
+    ? 'Escolha a nota-base e a variação no catálogo. Clique numa corda e casa para criar o dedo 1; os próximos cliques passam pelos dedos 2, 3, 4 e 5. O botão direito remove a bola. Quatro ou mais cordas na mesma casa formam uma pestana. Os símbolos inferiores alternam entre não tocar (×), tônica (●) e tocar (○). Limpar desenho apaga o formato em edição; Salvar aplica o desenho a todas as músicas. Novo acorde cria uma nomenclatura e Excluir remove a variação selecionada.'
+    : 'Escolha a nota-base e a variação no catálogo. Clique numa tecla para marcar o dedo 1; os próximos cliques passam pelos dedos 2, 3, 4 e 5. O botão direito remove a marcação. Limpar desenho apaga o formato em edição; Salvar aplica o desenho a todas as músicas. Novo acorde cria uma nomenclatura e Excluir remove a variação selecionada.';
+  const chordEditor = guitar
+    ? '<div id="guitar-editor-host">'+renderGuitarEditor(chordEditorState)+'</div>'
+    : '<div id="piano-editor-host">'+renderPianoKeyboard(chordEditorState,true)+'</div>';
+  const activeBase = chordBase(chordEditorSymbol) || 'C';
+  const variations = catalog.filter(symbol => chordBase(symbol) === activeBase);
+  const addForm = chordCatalogAdding ? `<form id="chord-catalog-add-form" class="chord-catalog-add-form"><label class="form-label">Nomenclatura do novo acorde<input id="new-chord-symbol" maxlength="24" placeholder="Ex.: ${activeBase}sus4 ou ${activeBase}/E" /></label><button class="primary-button" type="submit">Adicionar</button><button class="secondary-button" id="cancel-add-chord" type="button">Cancelar</button></form>` : '';
+  return `<section class="catalog-page chord-admin-page"><div class="chord-admin-shell"><p class="eyebrow">ÁREA RESTRITA · ADMINISTRADOR</p><h1 class="page-title">Editor de acordes</h1><p class="page-intro">Escolha a nota-base e sua variação. Depois de salvar, o desenho será usado sempre que essa cifra aparecer nas músicas.</p><div class="instrument-switch chord-primary-switch" role="group" aria-label="Instrumento"><button type="button" data-chord-instrument="violao" class="${guitar ? 'active' : ''}">Violão / guitarra</button><button type="button" data-chord-instrument="teclado" class="${!guitar ? 'active' : ''}">Piano / teclado</button></div><section class="chord-catalog-picker"><div class="chord-picker-head"><strong>Nota-base</strong><div class="chord-catalog-manage"><button class="secondary-button" id="add-chord-catalog" type="button">＋ Novo acorde</button><button class="danger-button" id="delete-chord-catalog" type="button">Excluir ${esc(chordEditorSymbol)}</button></div></div><div class="chord-base-buttons">${notesSharp.map(base => `<button type="button" class="chord-choice ${base === activeBase ? 'active' : ''}" data-chord-base="${base}">${base}</button>`).join('')}</div><strong class="variation-title">Variações de ${esc(activeBase)}</strong><div class="chord-variation-buttons">${variations.map(symbol => `<button type="button" class="chord-variation ${symbol === chordEditorSymbol ? 'active' : ''}" data-chord-symbol="${esc(symbol)}"><span>${esc(symbol)}</span><small>${esc(chordVariationLabel(symbol,activeBase))}</small></button>`).join('') || '<span class="quiet-note">Nenhuma variação cadastrada.</span>'}</div>${addForm}</section><div class="chord-editor-workarea"><div class="chord-admin-card ${guitar ? 'guitar-card' : 'piano-card'}">${chordEditor}</div><aside class="chord-admin-actions"><button class="secondary-button" id="chord-admin-clear" type="button">Limpar desenho</button><button class="primary-button" id="chord-admin-save" type="button">Salvar acorde ${esc(chordEditorSymbol)}</button></aside></div><p class="quiet-note chord-admin-footnote">Novos acordes são organizados automaticamente pela nota-base digitada.</p></div></section>`;
+}
+
+function renderMembersPage(){
+  const labels={pending:'Aguardando liberação',member:'Membro',student:'Aluno',editor:'Editor de música',minister:'Ministro de louvor',admin:'Administrador'};
+  const instruments=memberFunctionLabels;
+  const editing=adminUsers.find(user=>user.id===editingMemberId);
+  const dialog=editing?`<dialog id="member-edit-dialog" class="dialog account-dialog" open><form id="member-edit-form"><div class="dialog-head"><div><p class="eyebrow">ADMINISTRAÇÃO</p><h2>Editar membro</h2></div><button class="icon-button" id="member-edit-close" type="button">×</button></div><label class="form-label">Nome e sobrenome<input id="member-edit-name" value="${esc(editing.name)}" required></label><label class="form-label">E-mail<input id="member-edit-email" type="email" value="${esc(editing.email)}" required></label><fieldset class="role-checks instrument-checks"><legend>Cargos e permissões</legend>${[['member','Membro'],['editor','Editor de música'],['minister','Ministro de louvor'],['student','Aluno'],['admin','Administrador']].map(([value,label])=>`<label><input type="checkbox" name="member-edit-role" value="${value}" ${hasUserRole(editing,value)?'checked':''}><span>${label}</span></label>`).join('')}<small>Sem nenhum cargo ativo, o cadastro fica aguardando liberação.</small></fieldset><label class="lesson-access-check"><input id="member-edit-lesson-access" type="checkbox" ${(editing.lessonAccess||hasUserRole(editing,'student'))?'checked':''}><span>Liberar acesso à aba Aulas para este membro</span></label><label class="form-label student-instrument-field">Instrumento do aluno<select id="member-edit-student-instrument"><option value="">Selecione</option>${studentInstrumentOptions.map(([value,label])=>`<option value="${value}" ${editing.studentInstrument===value?'selected':''}>${label}</option>`).join('')}</select></label><fieldset class="instrument-checks"><legend>Funções e instrumentos</legend>${memberFunctionOptions.map(([value,label])=>`<label><input type="checkbox" name="member-edit-instrument" value="${value}" ${(editing.instruments||[]).includes(value)?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><label class="form-label">Redefinir senha <small>Deixe vazio para manter a atual</small><input id="member-edit-password" type="password" autocomplete="new-password"></label><p class="auth-error" id="member-edit-error"></p><div class="dialog-actions member-edit-actions"><button class="danger-button" id="member-delete" type="button">Excluir cadastro</button><span></span><button class="secondary-button" id="member-edit-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Salvar alterações</button></div></form></dialog>`:'';
+  return `<section class="catalog-page admin-list-page"><p class="eyebrow">ÁREA RESTRITA · ADMINISTRADOR</p><h1 class="page-title">Membros e acessos</h1><p class="page-intro">Clique em um membro para editar seus dados, funções, cargos e acesso às aulas. Senhas atuais nunca são exibidas.</p><div class="admin-member-list">${adminUsers.map(user=>{const roles=userRoles(user);return `<button class="admin-member-card ${roles.includes('pending')?'pending':''}" data-edit-member="${esc(user.id)}"><div><strong>${esc(user.name)}</strong><span>${esc(user.email)}</span><small>${user.lessonAccess&&user.studentInstrument?`Aulas · ${esc(studentInstrumentLabels[user.studentInstrument]||user.studentInstrument)}`:(user.instruments||[]).map(item=>instruments[item]||item).map(esc).join(' · ')||'Nenhum instrumento'}</small></div><div class="member-login-info"><small>${roles.map(role=>labels[role]||role).join(' · ')}${user.lessonAccess?' · Aulas':''}</small><small>Último login: ${user.lastLoginAt?fmtDateTime(user.lastLoginAt):'ainda não entrou'}</small></div></button>`}).join('')||'<div class="empty-list"><strong>Nenhum cadastro recebido.</strong></div>'}</div>${dialog}</section>`;
+}
+
+function renderRequestsPage(){
+  const labels={open:'Nova',reviewing:'Em análise',done:'Concluída',rejected:'Rejeitada'};
+  const instruments=memberFunctionLabels;
+  const pending=adminUsers.filter(user=>userRoles(user).includes('pending'));
+  const requestKinds={lyrics:'Letra',chords:'Cifra',both:'Letra e cifra',other:'Outro ajuste'};
+  const active=adjustmentRequests.filter(item=>!['done','rejected'].includes(item.status));
+  const history=adjustmentRequests.filter(item=>['done','rejected'].includes(item.status));
+  const card=(item,historical=false)=>`<article class="request-card status-${esc(item.status)}"><div class="request-card-head"><div><div class="request-badges"><span class="request-status">${labels[item.status]||item.status}</span><span class="request-kind kind-${esc(item.kind||'other')}">${esc(requestKinds[item.kind]||requestKinds.other)}</span></div><h2>${esc(item.songTitle)}</h2></div>${historical?'':`<div class="request-icon-actions"><button class="request-icon-button request-edit" data-request-song="${esc(item.songId)}" title="Abrir no editor" aria-label="Abrir no editor">${uiIcon('pencil')}</button><button class="request-icon-button request-complete" data-request-action="done" data-request-id="${esc(item.id)}" title="Concluir solicitação" aria-label="Concluir solicitação">${uiIcon('check')}</button><button class="request-icon-button request-reject" data-request-action="rejected" data-request-id="${esc(item.id)}" title="Rejeitar solicitação" aria-label="Rejeitar solicitação">${uiIcon('reject')}</button></div>`}</div><p>${esc(item.message)}</p><footer><span>${esc(item.userName)}${item.userEmail?` · ${esc(item.userEmail)}`:''}</span><time>${fmtDate(item.createdAt)}</time>${historical&&item.resolvedBy?`<span>Finalizada por ${esc(item.resolvedBy)}</span>`:''}</footer></article>`;
+  return `<section class="catalog-page admin-list-page"><p class="eyebrow">ÁREA RESTRITA · ADMINISTRADOR</p><h1 class="page-title">Solicitações</h1><section class="pending-registrations"><div class="admin-section-heading"><div><h2>Cadastros aguardando aprovação</h2><p>Libere o cargo de membro para permitir o acesso à biblioteca.</p></div><span class="pending-count">${pending.length}</span></div><div class="pending-registration-list">${pending.map(user=>`<article class="pending-registration-card"><div><strong>${esc(user.name)}</strong><span>${esc(user.email)}</span><small>${(user.instruments||[]).map(item=>instruments[item]||item).map(esc).join(' · ')||'Nenhum instrumento'} · cadastro em ${fmtDateTime(user.createdAt)}</small></div><div class="pending-registration-actions"><button class="danger-button" type="button" data-reject-user="${esc(user.id)}">Recusar</button><button class="primary-button" type="button" data-approve-user="${esc(user.id)}">Aprovar como membro</button></div></article>`).join('')||'<div class="empty-list compact"><strong>Nenhum cadastro pendente.</strong></div>'}</div></section><section class="adjustment-requests"><div class="admin-section-heading"><div><h2>Ajustes de músicas</h2><p>Pedidos de correção enviados pelos membros.</p></div><button class="secondary-button request-history-toggle" id="request-history-toggle" type="button">Histórico <span>${history.length}</span></button></div><div class="request-list">${active.map(item=>card(item)).join('')||'<div class="empty-list"><strong>Nenhum pedido aguardando ação.</strong></div>'}</div><div class="request-history" ${requestsHistoryOpen?'':'hidden'}><div class="admin-section-heading"><div><h2>Histórico</h2><p>Solicitações concluídas ou rejeitadas.</p></div></div><div class="request-list">${history.map(item=>card(item,true)).join('')||'<div class="empty-list compact"><strong>O histórico está vazio.</strong></div>'}</div></div></section></section>`;
+}
+
+async function persistChordLibrary(successMessage) {
+  const response = await fetch('/api/chords', { method:'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(chordDefinitions) });
+  if (!response.ok) throw new Error('Não foi possível salvar o catálogo de acordes.');
+  chordDefinitions = await response.json();
+  await metaPut('chord-definitions', chordDefinitions);
+  if (successMessage) showToast(successMessage);
+}
+
+async function saveChordDefinition() {
+  if (!isAdmin) return;
+  chordDefinitions = { ...chordDefinitions, [chordEditorSymbol]: { ...(chordDefinitions[chordEditorSymbol] || {}), [chordEditorInstrument]: structuredClone(chordEditorState) } };
+  try {
+    await persistChordLibrary(`Acorde ${chordEditorSymbol || 'C'} salvo.`);
+  } catch { showToast('Não foi possível salvar o acorde no servidor.'); }
+}
+
+function renderAccountDialog(){
+  const instruments=memberFunctionOptions;
+  if(currentUser)return `<dialog id="account-dialog" class="dialog account-dialog"><div class="dialog-head"><div><p class="eyebrow">MINHA CONTA</p><h2>${esc(currentUser.name)}</h2></div><button class="icon-button" type="button" id="account-close" aria-label="Fechar">×</button></div><div class="account-profile-summary">${renderPersonAvatar(currentUser,'account-profile-avatar')}<div><p class="account-email">${esc(currentUser.email)}</p><div class="account-instruments">${(currentUser.instruments||[]).map(value=>`<span>${esc(memberFunctionLabels[value]||value)}</span>`).join('')}</div></div></div>${renderThemePicker()}<div class="dialog-actions"><button class="primary-button" id="account-profile-edit" type="button">Ajustar minha conta</button><button class="secondary-button" id="account-logout" type="button">Sair da conta</button></div></dialog><dialog id="profile-dialog" class="dialog account-dialog"><form id="profile-form"><div class="dialog-head"><div><p class="eyebrow">MEU PERFIL</p><h2>Dados, foto e funções</h2></div><button class="icon-button" type="button" id="profile-close" aria-label="Fechar">×</button></div><label class="profile-photo-picker"><span id="profile-photo-preview">${renderPersonAvatar(currentUser,'account-profile-avatar')}</span><strong>Escolher foto</strong><small>JPG, PNG ou WebP · até 5 MB</small><input id="profile-photo" name="photo" type="file" accept="image/jpeg,image/png,image/webp"></label><label class="form-label">E-mail<input id="profile-email" type="email" value="${esc(currentUser.email)}" required></label><fieldset class="instrument-checks"><legend>Quais instrumentos ou funções você exerce?</legend>${instruments.map(([value,label])=>`<label><input type="checkbox" name="profile-instrument" value="${value}" ${(currentUser.instruments||[]).includes(value)?'checked':''}><span>${label}</span></label>`).join('')}</fieldset><fieldset class="password-change"><legend>Alterar senha (opcional)</legend><label class="form-label">Senha atual<input id="profile-current-password" type="password" autocomplete="current-password"></label><label class="form-label">Nova senha<input id="profile-new-password" type="password" autocomplete="new-password"></label><label class="form-label">Confirmar nova senha<input id="profile-password-confirm" type="password" autocomplete="new-password"></label><small>8 caracteres, letra maiúscula, número e caractere especial.</small></fieldset><p class="auth-error" id="profile-error"></p><div class="dialog-actions"><button class="secondary-button" id="profile-cancel" type="button">Cancelar</button><button class="primary-button" type="submit">Salvar perfil</button></div></form></dialog>`;
+  const login=accountMode==='login';
+  const fields=login
+    ? `<form id="account-form"><label class="form-label">E-mail<input id="account-email" type="email" autocomplete="email" required></label><label class="form-label">Senha<input id="account-password" type="password" autocomplete="current-password" required></label><p class="auth-error" id="account-error"></p><div class="dialog-actions"><button class="primary-button" type="submit">Entrar</button></div></form>`
+    : `<form id="account-form"><label class="form-label">Nome e sobrenome<input id="account-name" autocomplete="name" required></label><fieldset class="instrument-checks"><legend>Instrumentos e funções</legend>${instruments.map(([value,label])=>`<label><input type="checkbox" name="account-instrument" value="${value}"><span>${label}</span></label>`).join('')}</fieldset><label class="form-label">E-mail<input id="account-email" type="email" autocomplete="email" required></label><label class="form-label">Senha<input id="account-password" type="password" autocomplete="new-password" minlength="8" required><small>8 caracteres, letra maiúscula, número e caractere especial.</small></label><label class="form-label">Confirmar senha<input id="account-password-confirm" type="password" autocomplete="new-password" required></label><p class="auth-error" id="account-error"></p><div class="dialog-actions"><button class="primary-button" type="submit">Criar cadastro</button></div></form>`;
+  return `<dialog id="account-dialog" class="dialog account-dialog"><div class="dialog-head"><div><p class="eyebrow">COMUNIDADE DE MÚSICOS</p><h2>${login?'Entrar na conta':'Criar cadastro'}</h2></div><button class="icon-button" type="button" id="account-close" aria-label="Fechar">×</button></div>${fields}<button class="text-button account-switch" id="account-switch" type="button">${login?'Ainda não tenho cadastro':'Já possuo cadastro'}</button></dialog>`;
+}
+
+function renderThemePicker(){
+  return '';
+}
+
+function renderGateAccountForm(){
+  const login=accountMode==='login';
+  const instruments=memberFunctionOptions;
+  return `<form id="account-form" class="access-form">${login?'':`<label class="form-label">Nome e sobrenome<input id="account-name" autocomplete="name" required></label><fieldset class="instrument-checks"><legend>Com quais instrumentos ou funções você atua?</legend>${instruments.map(([value,label])=>`<label><input type="checkbox" name="account-instrument" value="${value}"><span>${label}</span></label>`).join('')}</fieldset>`}<label class="form-label">E-mail<input id="account-email" type="email" autocomplete="email" required></label><label class="form-label">Senha<input id="account-password" type="password" autocomplete="${login?'current-password':'new-password'}" minlength="8" required></label>${login?'':`<small>8 caracteres, letra maiúscula, número e caractere especial.</small><label class="form-label">Confirmar senha<input id="account-password-confirm" type="password" autocomplete="new-password" required></label>`}<p class="auth-error" id="account-error"></p><button class="primary-button" type="submit">${login?'Entrar':'Enviar cadastro'}</button></form><button class="text-button account-switch" id="account-switch" type="button">${login?'Ainda não tenho cadastro':'Já possuo cadastro'}</button>`;
+}
+
+function renderAdminAccessDialog(){
+  return `<dialog id="auth-dialog" class="dialog auth-dialog"><form id="auth-form"><div class="dialog-head"><div><p class="eyebrow">ACESSO RESTRITO</p><h2>${setupRequired?'Criar administrador':'Entrar como administrador'}</h2></div><button class="icon-button" type="button" id="auth-close" aria-label="Fechar">×</button></div><label class="form-label">Senha<input id="admin-password" type="password" autocomplete="current-password" minlength="8" required /></label><p class="auth-error" id="auth-error"></p><div class="dialog-actions"><button class="secondary-button" type="button" id="auth-cancel">Cancelar</button><button class="primary-button" type="submit">${setupRequired?'Criar acesso':'Entrar'}</button></div></form></dialog>`;
+}
+
+function renderAccessGate(){
+  return `<main class="access-gate"><section class="access-gate-card"><div class="gate-brand"><img class="gate-brand-logo" src="/brand/house-logo-dark.svg" alt="HOUSE · Sua casa"><img class="gate-brand-word" src="/brand/tangedores-dark.svg" alt="Tangedores"></div><p class="eyebrow">BIBLIOTECA PRIVADA</p><h1>${accountMode==='login'?'Entrar':'Solicitar acesso'}</h1><p>${accountMode==='login'?'Entre com seu cadastro para acessar a biblioteca.':'Após o cadastro, um administrador precisa liberar seu acesso.'}</p>${renderGateAccountForm()}<button class="admin-entry-link" id="auth-open" type="button">Acesso administrativo</button></section>${renderAdminAccessDialog()}<div class="toast" id="toast" aria-live="polite"></div></main>`;
+}
+
+function renderPendingGate(){
+  return `<main class="access-gate"><section class="access-gate-card pending-access"><div class="gate-brand"><img class="gate-brand-logo" src="/brand/house-logo-dark.svg" alt="HOUSE · Sua casa"><img class="gate-brand-word" src="/brand/tangedores-dark.svg" alt="Tangedores"></div><p class="eyebrow">CADASTRO RECEBIDO</p><h1>Aguardando liberação</h1><p>Olá, ${esc(currentUser.name.split(' ')[0])}. Seu cadastro foi enviado aos administradores. A biblioteca será liberada quando você receber o cargo de membro.</p><span class="pending-badge">Acesso pendente</span><button class="secondary-button" id="account-logout" type="button">Sair da conta</button></section><div class="toast" id="toast" aria-live="polite"></div></main>`;
+}
+
+function renderHomePage(){
+  return `<section class="home-welcome"><div class="home-welcome-copy"><p class="eyebrow">MÚSICA · COMUNHÃO · ORGANIZAÇÃO</p><h1><span class="home-heading-intro">Seja bem-vindo ao</span><span class="home-heading-brand">HOUSE Tangedores</span></h1><p class="home-lead">Uma ferramenta criada para organizar as atividades musicais da nossa igreja e reunir, em um só lugar, nosso repertório, cifras, escalas, ensaios e orientações.</p><p>Nosso propósito é tornar o acesso e o aprendizado dos cânticos mais simples, ajudando cada músico a se preparar com antecedência e aproveitar melhor o tempo no dia a dia. Assim, podemos cumprir nossa missão como tangedores de maneira prática, organizada e em unidade.</p><div class="home-quick-actions"><button data-page="music"><strong>Biblioteca musical</strong><span>Consulte letras, cifras e orientações.</span></button><button data-page="practice"><strong>Minha prática</strong><span>Reúna os cânticos que deseja estudar.</span></button><button data-page="services"><strong>Próximos eventos</strong><span>Acompanhe cultos, ensaios e escalas.</span></button></div></div></section>`;
+}
+
+function auditValue(value,key){
+  if(value===undefined||value===null||value==='')return 'Não informado';
+  if(key==='chords'&&Array.isArray(value))return value.map(item=>`${item.symbol} · linha ${Number(item.line)+1}`).join('\n')||'Sem cifras';
+  if(key==='parts'&&Array.isArray(value))return value.join(' · ')||'Sem classificação';
+  if(key==='bold'&&Array.isArray(value))return value.some(Boolean)?'Possui trechos em negrito':'Sem trechos em negrito';
+  if(key==='needsReview')return value?'Marcada para revisão':'Sem marcação de revisão';
+  if(key==='songIds'&&Array.isArray(value))return value.map(id=>songs.find(song=>song.id===id)?.title||id).join('\n')||'Nenhuma música';
+  if(key==='songKeys'&&typeof value==='object')return Object.entries(value).map(([id,tone])=>`${songs.find(song=>song.id===id)?.title||id}: ${tone}`).join('\n')||'Nenhum tom';
+  if(key==='materials'&&Array.isArray(value))return value.map(item=>`${item.type}: ${item.title}`).join('\n')||'Nenhum material';
+  if(key==='quiz'&&Array.isArray(value))return value.map((item,index)=>`${index+1}. ${item.question}`).join('\n')||'Sem perguntas';
+  if(key==='requiresPractical')return value?'Sim':'Não';
+  if(typeof value==='object')return JSON.stringify(value,null,2);
+  return String(value);
+}
+function auditComparison(entry){
+  const labels={title:'Título',text:'Letra',chords:'Cifras',parts:'Partes da música',bold:'Formatação',originalKey:'Tom original',bpm:'BPM',notes:'Comentários e orientações',needsReview:'Marcação de revisão',audio:'Áudio',type:'Tipo',description:'Descrição',date:'Data',serviceTime:'Horário',rehearsalAt:'Data do ensaio',ministerId:'Direção do louvor',songIds:'Lista de músicas',songKeys:'Tons das músicas',assignments:'Escala',attendance:'Presenças',order:'Ordem',requiresPractical:'Exige prova prática',materials:'Materiais',quiz:'Quiz'};
+  const keys=entry.changes?.length?Object.entries(labels).filter(([,label])=>entry.changes.includes(label)).map(([key])=>key):[...new Set([...Object.keys(entry.before||{}),...Object.keys(entry.after||{})])].filter(key=>JSON.stringify(entry.before?.[key]??null)!==JSON.stringify(entry.after?.[key]??null)&&labels[key]);
+  return keys.map(key=>`<section class="audit-compare-row"><h3>${esc(labels[key]||key)}</h3><div class="audit-compare-columns"><div><span>Antes</span><pre>${esc(auditValue(entry.before?.[key],key))}</pre></div><div><span>Depois</span><pre>${esc(auditValue(entry.after?.[key],key))}</pre></div></div></section>`).join('')||'<p class="quiet-note">Não há campos comparáveis neste registro.</p>';
+}
+
+function renderAuditPage(){
+  const actions={create:'Criou',update:'Alterou',delete:'Excluiu',revert:'Reverteu'};
+  const selected=auditEntries.find(item=>item.id===selectedAuditId);
+  const detail=selected?`<dialog id="audit-detail-dialog" class="dialog audit-detail-dialog" open><div class="dialog-head"><div><p class="eyebrow">COMPARATIVO DA ALTERAÇÃO</p><h2>${esc(selected.label||selected.entityType)}</h2><small>${esc(selected.actor?.name||'Administrador')} · ${esc(fmtDateTime(selected.at))}</small></div><button class="icon-button" id="audit-detail-close" type="button" aria-label="Fechar">×</button></div><div class="audit-comparison">${auditComparison(selected)}</div><div class="dialog-actions">${['song','event','chords','lesson'].includes(selected.entityType)&&selected.action!=='revert'?`<button class="secondary-button" data-revert-audit="${esc(selected.id)}">Reverter alteração</button>`:''}<button class="primary-button" id="audit-detail-ok" type="button">Fechar</button></div></dialog>`:'';
+  return `<section class="catalog-page audit-page"><p class="eyebrow">EDITOR · ADMINISTRADOR</p><h1 class="page-title">Histórico de alterações</h1><p class="page-intro">Consulte quem alterou cada conteúdo. Clique em um registro para comparar o antes e o depois.</p><div class="audit-list">${auditEntries.map(item=>`<button class="audit-card" data-audit-detail="${esc(item.id)}"><div><strong>${esc(item.actor?.name||'Administrador')} ${String(actions[item.action]||item.action).toLocaleLowerCase('pt-BR')} ${esc(item.label||item.entityType)}</strong><span>${esc(fmtDateTime(item.at))}</span>${item.changes?.length?`<small>Alterações: ${item.changes.map(esc).join(' · ')}</small>`:''}</div><span class="audit-open-indicator">Ver comparação →</span></button>`).join('')||'<div class="empty-list"><strong>Nenhuma alteração registrada ainda.</strong></div>'}</div>${detail}</section>`;
+}
+function renderNotifications(){
+  const unread=notifications.filter(item=>!item.read).length;
+  return `<div class="notification-center"><button class="notification-button ${unread?'has-unread':''}" id="notification-toggle" aria-label="Notificações"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>${unread?`<b>${unread}</b>`:''}</button><div class="notification-popover" ${notificationOpen?'':'hidden'}><header><strong>Notificações</strong><span>${unread} nova${unread===1?'':'s'}</span></header>${notifications.slice(0,20).map(item=>`<button class="notification-item ${item.read?'':'unread'}" data-notification="${esc(item.id)}" data-notification-type="${esc(item.type||'')}" data-notification-page="${esc(item.targetPage||'') }" data-notification-target="${esc(item.targetId||item.entityId||'')}" data-notification-event="${esc(item.entityId||'')}"><strong>${esc(item.title)}</strong><span>${esc(item.message)}</span><small>${esc(fmtDateTime(item.createdAt))}</small></button>`).join('')||'<p>Nenhuma notificação.</p>'}</div></div>`;
+}
+
+function render() {
+  document.body.classList.remove('mobile-menu-open');
+  if(!isAdmin&&!currentUser){root.innerHTML=renderAccessGate();bindEvents();return;}
+  if(!isAdmin&&currentUser?.role==='pending'){root.innerHTML=renderPendingGate();bindEvents();return;}
+  if(!isAdmin&&!['home','music','practice','lessons','services','edit','import'].includes(currentPage))currentPage='music';
+  if(isStudent()&&!['home','music','practice','lessons'].includes(currentPage))currentPage='music';
+  if(currentPage==='lessons'&&!isAdmin&&!hasLessonAccess())currentPage='music';
+  if (['edit','import'].includes(currentPage) && !canEditSongs()) currentPage = 'music';
+  if (currentPage === 'chords' && !isAdmin) currentPage = 'music';
+  if (['members','requests','audit'].includes(currentPage) && !isAdmin) currentPage='music';
+  const pageContent = currentPage === 'home' ? renderHomePage()
+    : currentPage === 'music' ? renderMusicPage()
+      : currentPage === 'practice' ? renderPracticePage()
+      : currentPage === 'lessons' ? renderLessonsPage()
+      : currentPage === 'services' ? renderServicesPage()
+      : currentPage === 'import' ? renderImportPage()
+        : currentPage === 'edit' ? renderEditPage()
+          : currentPage === 'chords' ? renderChordsPage()
+            : currentPage === 'members' ? renderMembersPage() : currentPage==='requests'?renderRequestsPage():renderAuditPage();
+  const pendingRegistrationCount=adminUsers.filter(user=>userRoles(user).includes('pending')).length;
+  const links=[['home','Página Inicial','⌂'],['music','Músicas','♫'],['practice','Prática','★'],...(isAdmin||!isStudent()?[['services','Eventos','▣']]:[]),...(hasLessonAccess()?[['lessons','Aulas','▤']]:[])];
+  const editorActive=adminMenuOpen==='editor'||(!adminMenuOpen&&['edit','chords','import','audit'].includes(currentPage)),adminActive=adminMenuOpen==='admin'||(!adminMenuOpen&&['members','requests'].includes(currentPage));
+  const editorMenu=canEditSongs()?`<div class="nav-group"><button class="nav-link ${editorActive?'active':''}" data-nav-group="editor"><span class="nav-icon">✎</span><span>Editor</span></button><div class="nav-submenu ${adminMenuOpen==='editor'?'open':''}"><button data-page="edit">Letra/Cifra</button>${isAdmin?'<button data-page="chords">Acordes</button>':''}<button data-page="import">Importar música</button>${isAdmin?'<button data-page="audit">Histórico</button><button data-page="lessons">Aulas</button>':''}</div></div>`:'';
+  const adminMenu=isAdmin?`<div class="nav-group"><button class="nav-link ${adminActive?'active':''}" data-nav-group="admin"><span class="nav-icon">⚙</span><span>Administração</span></button><div class="nav-submenu ${adminMenuOpen==='admin'?'open':''}"><button data-page="members">Membros</button><button data-page="requests">Solicitações${pendingRegistrationCount?` (${pendingRegistrationCount})`:''}</button></div></div>`:'';
+  const navigationHtml=`${links.map(([page,label,icon])=>`<button class="nav-link ${!adminMenuOpen&&currentPage===page?'active':''}" data-page="${page}"><span class="nav-icon">${icon}</span><span>${label}</span></button>`).join('')}${editorMenu}${adminMenu}`;
+  root.innerHTML = `<div class="app-shell"><header class="topbar"><button class="menu-toggle" id="menu-toggle" type="button" aria-label="Abrir menu de páginas" aria-expanded="false"><span></span><span></span><span></span></button><button class="brand" id="brand-home" type="button" aria-label="Voltar à página inicial"><span class="brand-mark house-brand"><img class="house-brand-logo" src="/brand/house-logo-white.svg" alt="HOUSE · Sua casa"><span class="house-brand-divider" aria-hidden="true"></span><img class="house-brand-word" src="/brand/tangedores-white.svg" alt="Tangedores"></span></button><nav class="main-nav" aria-label="Menu principal">${navigationHtml}</nav><button class="mobile-nav-backdrop" id="mobile-nav-backdrop" type="button" aria-label="Fechar menu"></button><div class="topbar-actions"><div class="connection"><span class="status-dot ${navigator.onLine ? 'online' : 'offline'}"></span>${navigator.onLine ? 'Conectado' : 'Offline'}${pendingSync.length ? ` · ${pendingSync.length} pendente(s)` : ''}</div><button class="auth-button account-button" id="account-open">${currentUser?esc(currentUser.name.split(' ')[0]):'Conta'}</button>${isAdmin&&!currentUser ? '<button class="auth-button" id="auth-logout">Sair do admin</button>' : ''}</div></header><main class="main-content" id="main-content">${pageContent}</main><dialog id="edit-dialog" class="dialog"><form method="dialog" id="edit-form"><div class="dialog-head"><div><p class="eyebrow">EDITOR</p><h2 id="editor-heading">Editar música</h2></div><button class="icon-button close-dialog" value="cancel" aria-label="Fechar">×</button></div><div id="editor-fields"></div><div class="dialog-actions"><button class="secondary-button" value="cancel">Cancelar</button><button class="primary-button" id="save-song" value="default">${isAdmin?'Salvar música':'Enviar para revisão'}</button></div></form></dialog><dialog id="chord-dialog" class="dialog chord-dialog"><div id="chord-detail"></div><div class="dialog-actions"><button class="primary-button" id="close-chord">Fechar</button></div></dialog><dialog id="auth-dialog" class="dialog auth-dialog"><form id="auth-form"><div class="dialog-head"><div><p class="eyebrow">ACESSO RESTRITO</p><h2>${setupRequired ? 'Criar administrador' : 'Entrar como administrador'}</h2></div><button class="icon-button" type="button" id="auth-close" aria-label="Fechar">×</button></div><p class="auth-description">${setupRequired ? 'Defina uma senha com pelo menos 8 caracteres. Ela será usada para autorizar importações e alterações.' : 'Digite a senha de administrador para gerenciar a biblioteca.'}</p><label class="form-label">Senha<input id="admin-password" type="password" autocomplete="${setupRequired ? 'new-password' : 'current-password'}" minlength="8" required /></label><p class="auth-error" id="auth-error"></p><div class="dialog-actions"><button class="secondary-button" type="button" id="auth-cancel">Cancelar</button><button class="primary-button" type="submit">${setupRequired ? 'Criar acesso' : 'Entrar'}</button></div></form></dialog>${renderAccountDialog()}${currentPage==='services'?renderServiceDialog():''}<dialog id="request-dialog" class="dialog request-dialog"><form id="request-form"><div class="dialog-head"><div><p class="eyebrow">SUGERIR CORREÇÃO</p><h2>${esc(currentSong()?.title||'Música')}</h2></div><button class="icon-button" type="button" id="request-close" aria-label="Fechar">×</button></div><label class="form-label">Tipo de alteração<select id="request-kind" required><option value="lyrics">Letra</option><option value="chords">Cifra</option><option value="both">Letra e cifra</option><option value="other">Outro ajuste</option></select></label><label class="form-label">Qual é a correção?<textarea id="request-message" rows="6" maxlength="2000" required placeholder="Informe o trecho atual e explique exatamente como ele deve ficar."></textarea></label><p class="auth-error" id="request-error"></p><div class="dialog-actions"><button class="secondary-button" type="button" id="request-cancel">Cancelar</button><button class="primary-button" type="submit">Enviar aos administradores</button></div></form></dialog><div class="toast" id="toast" aria-live="polite"></div></div>`;
+  document.querySelector('.connection')?.remove();
+  const mainContent=document.querySelector('#main-content');
+  document.querySelector('.topbar-actions')?.insertAdjacentHTML('afterbegin',renderNotifications());
+  const editorNavIcon=document.querySelector('[data-nav-group="editor"] .nav-icon');
+  const adminNavIcon=document.querySelector('[data-nav-group="admin"] .nav-icon');
+  if(editorNavIcon){editorNavIcon.innerHTML=uiIcon('pencil');editorNavIcon.style.backgroundImage='none';}
+  if(adminNavIcon){adminNavIcon.innerHTML=uiIcon('person');adminNavIcon.style.backgroundImage='none';}
+  for(const dialogId of ['member-edit-dialog','audit-detail-dialog','lesson-editor-dialog']){
+    const dialog=document.querySelector(`#${dialogId}`);
+    if(dialog?.hasAttribute('open')){dialog.removeAttribute('open');try{dialog.showModal();}catch{dialog.setAttribute('open','');}}
+  }
+  const pageHelp=renderCurrentHelp();
+  if(pageHelp&&!currentSong())mainContent?.insertAdjacentHTML('afterbegin',pageHelp);
+  const accountButton=document.querySelector('#account-open');
+  if(accountButton){accountButton.innerHTML=currentUser?.photoUrl?`<img class="account-photo" src="${esc(currentUser.photoUrl)}" alt="">`:'<img src="/icons/person.svg" alt="">';accountButton.setAttribute('aria-label','Abrir opções da conta');accountButton.title='Conta';}
+  if(isAdmin&&!currentUser){
+    document.querySelector('#auth-logout')?.remove();
+    document.querySelector('#account-dialog')?.insertAdjacentHTML('beforeend','<div class="dialog-actions admin-account-options"><button class="secondary-button" id="account-admin-logout" type="button">Sair do administrador</button></div>');
+  }
+  bindEvents();
+}
+
+function renderSong(song, editable = false) {
+  const inPractice=practiceItems.some(item=>item.songId===song.id);
+  const backLabel='VOLTAR';
+  const canRequest=!editable&&(isAdmin||userRoles(currentUser).some(role=>['member','editor','minister','admin'].includes(role)));
+  const songHelp=!editable?renderSessionInfo('song-session-help','Ferramentas desta música',[
+    'Use a estrela para adicionar ou remover esta música da sua lista de Prática.',
+    'O botão de alerta envia uma sugestão de correção de letra ou cifra aos administradores.',
+    'Escolha o tom e o instrumento; clique numa cifra para abrir seu desenho e ouvir o acorde.',
+    'Tela cheia mantém somente a letra e as cifras para facilitar a execução.'
+  ],[
+    'Use a estrela para montar sua lista pessoal de Prática.',
+    'O alerta também permite que administradores registrem correções para acompanhamento na aba Solicitações.',
+    'Esta página é o resultado publicado. Para alterações permanentes, use a aba Editar.'
+  ]):'';
+  const detectedOriginal = originalKeyFromFirstPhrase(song,song.originalKey || 'C');
+  const original = keys.includes(detectedOriginal) ? detectedOriginal : 'C';
+  if (!keys.includes(targetKey)) targetKey = original;
+  const shift = intervalBetween(targetKey, original);
+  const preferFlats = ['F', 'Eb', 'Ab', 'Bb', 'Db'].includes(targetKey);
+  const lines = String(song.text || '').split('\n');
+  const notes = [...(song.chords || [])].map((chord, sourceIndex) => ({ ...chord, sourceIndex })).sort((a,b) => a.line - b.line || a.position - b.position);
+  const partAt = i => song.parts?.[i] ?? "Estrofe";
+  const verse = lines.map((line, lineNo) => {
+    const lineChords = notes.filter((chord) => chord.line === lineNo);
+    const chordStackWidths = new Map();
+    const heading = partAt(lineNo) && (lineNo === 0 || partAt(lineNo) !== partAt(lineNo - 1)) ? '<h3 class="part-heading">'+esc(partAt(lineNo))+'</h3>' : '';
+    return `${heading}<div class="lyric-line ${line.trim() ? '' : 'blank-line'}"><div class="chord-row">${lineChords.map((chord) => {
+      const displayed = transposeChord(chord.symbol, shift, preferFlats);
+      const baseLeft = chordX(chord,line,measureTextPx,song.bold?.[lineNo]);
+      const stackKey = String(Math.round(baseLeft));
+      const left = baseLeft + (chordStackWidths.get(stackKey) || 0);
+      chordStackWidths.set(stackKey, (chordStackWidths.get(stackKey) || 0) + measureTextPx(displayed) + 7);
+      return `<button class="chord-mark" style="--chord-left:${left}px" data-chord="${esc(chord.symbol)}" data-chord-index="${chord.sourceIndex}" aria-label="Consultar ${esc(displayed)}">${esc(displayed)}</button>`;
+    }).join('')}</div><div class="lyric-text" data-line="${lineNo}">${lyricHtml(line,song.bold?.[lineNo],esc) || '&nbsp;'}</div></div>`;
+  }).join('');
+  const activeService=servicePresentationMode?serviceEvents.find(item=>item.id===activeServiceId):null;
+  if(activeService){
+    const position=activeService.songIds.indexOf(song.id);
+    const hasPrevious=position>0,hasNext=position>=0&&position<activeService.songIds.length-1;
+    const presentationName=activeService.type==='rehearsal'?'ensaio':'culto';
+    return `<section class="service-presentation" aria-label="Modo ${presentationName}"><header class="service-presentation-header"><div><span>MODO ${presentationName.toLocaleUpperCase('pt-BR')}</span><h1>${esc(song.title)}</h1></div><button class="service-presentation-close" id="service-presentation-close" type="button" aria-label="Fechar modo ${presentationName}">×</button></header><main class="service-presentation-body ${servicePresentationTransition?`transition-${servicePresentationTransition}`:''}">${song.notes?`<aside class="service-presentation-notes"><strong>Orientações:</strong> ${esc(song.notes).replace(/\n/g,'<br>')}</aside>`:''}<article class="service-presentation-score" style="--reader-scale:${readerScale}">${verse||'<div class="empty-lyrics">Esta música ainda não tem letra.</div>'}</article></main><footer class="service-presentation-footer"><button type="button" data-service-presentation-move="-1" ${hasPrevious?'':'disabled'}><span aria-hidden="true">←</span> Anterior</button><div class="service-presentation-center"><span>${position+1} de ${activeService.songIds.length}</span><div class="service-presentation-scale" aria-label="Tamanho da letra e das cifras"><button type="button" data-reader-scale="-1" aria-label="Diminuir letra e cifras">A−</button><button type="button" data-reader-scale="1" aria-label="Aumentar letra e cifras">A＋</button></div></div><button type="button" data-service-presentation-move="1" ${hasNext?'':'disabled'}>Próxima <span aria-hidden="true">→</span></button></footer></section>`;
+  }
+  return `<section class="song-page ${editable ? 'editable-song' : 'read-only-song'}">
+    <div class="song-topline"><button class="back-to-list" id="back-list" type="button"><span class="back-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.5 5 7.5 12l7 7M8 12h10"/></svg></span><span>${backLabel}</span></button><div class="song-top-actions">${editable?`<button class="icon-button" id="edit-song" title="Editar música inteira">${uiIcon('pencil')}</button><button class="icon-button song-delete-button" id="delete-song" title="Remover da biblioteca">${uiIcon('trash')}</button>`:`<button class="song-action-button practice-star ${inPractice?'active':''}" id="practice-toggle" type="button" aria-label="${inPractice?'Remover da prática':'Adicionar à prática'}" title="${inPractice?'Remover da prática':'Adicionar à prática'}">${starIcon(inPractice)}</button>${canRequest?'<button class="song-action-button request-adjustment" id="request-adjustment" type="button" aria-label="Sugerir correção" title="Sugerir correção"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.8 20h18.4L12 3Z"/><path d="M12 9v5M12 17.2v.1"/></svg></button>':''}${songHelp}`}</div></div>
+    <h1 class="song-title">${esc(song.title)}</h1>
+    ${song.bpm ? `<div class="song-primary-meta"><span class="bpm-display">♩ ${Number(song.bpm)} BPM</span></div>` : ''}
+    ${song.audio?.url ? `<section class="song-reference-audio"><div><strong>Áudio de referência</strong><small>${esc(song.audio.name || 'Áudio da música')}</small></div><audio controls preload="metadata" src="${esc(song.audio.url)}">Seu navegador não conseguiu reproduzir este áudio.</audio></section>` : ''}
+    ${song.notes?`<details class="song-orientations"><summary>Comentários e orientações</summary><p>${esc(song.notes).replace(/\n/g,'<br>')}</p></details>`:''}\n    ${song.youtubeUrl?`<section class="song-youtube-player"><h2>Clipe do Cifra Club</h2><iframe src="${esc(youtubeEmbedUrl(song.youtubeUrl))}" title="Clipe do Cifra Club" loading="lazy" allowfullscreen></iframe></section>`:''}
+    <section class="play-tools"><div class="tool-group key-group">${editable ? `<label><span class="tool-label">Tom original</span><select id="original-key" aria-label="Tom original">${keys.map((key) => `<option ${key === original ? 'selected' : ''}>${key}</option>`).join('')}</select></label>` : `<span class="original-key-display"><span class="tool-label">Tom original</span><strong>${esc(original)}</strong></span>`}<span class="key-arrow">→</span><label><span class="tool-label">Tom para tocar</span><select id="target-key" aria-label="Tom para tocar">${keys.map((key) => `<option ${key === targetKey ? 'selected' : ''}>${key}</option>`).join('')}</select></label></div>${!editable?`<div class="reader-scale-controls"><span class="tool-label">Tamanho</span><button class="icon-button" data-reader-scale="-1" aria-label="Diminuir letra e cifras">A−</button><button class="icon-button" data-reader-scale="1" aria-label="Aumentar letra e cifras">A＋</button></div>`:''}<label class="instrument-select"><span class="tool-label">Meu instrumento</span><select id="instrument"><option value="violao" ${selectedInstrument==='violao'?'selected':''}>Violão / guitarra</option><option value="teclado" ${selectedInstrument==='teclado'?'selected':''}>Teclado</option></select></label></section>
+    <article class="lyrics-card"><div class="lyrics-card-head"><span>LETRA E CIFRA</span><strong class="fullscreen-song-title">${esc(song.title)}</strong><div class="lyrics-head-actions">${!editable?'<button class="text-button fullscreen-score" id="fullscreen-score" type="button" aria-label="Exibir letra em tela cheia">⛶ Tela cheia</button><button class="fullscreen-close" id="fullscreen-close" type="button" aria-label="Sair da tela cheia">×</button>':''}${editable ? '<button class="text-button" id="edit-inline">Editar tudo</button>' : ''}</div></div>${song.notes?`<div class="fullscreen-orientations"><strong>Orientações:</strong> ${esc(song.notes).replace(/\n/g,'<br>')}</div>`:''}${lines.length ? `<div class="lyrics-content" style="--reader-scale:${readerScale}">${verse}</div>` : `<div class="empty-lyrics">${editable ? 'Esta música ainda não tem letra. Dê dois cliques nesta área ou use “Editar tudo” para adicionar o conteúdo.' : 'Esta música ainda não tem letra.'}</div>`}</article>
+    <p class="saved-note">Cifras originais preservadas · ${shift ? `Exibindo transposição de ${shift > 0 ? '+' : ''}${shift} semitom(ns)` : 'Tom original'}</p>
+    <footer class="song-secondary-info"><span class="meta-pill">${song.sourceType ? `Importada de ${esc(song.sourceType.toUpperCase())}` : 'Cifra cadastrada'}</span>${song.sourceTone ? '<span>Tom informado na origem: '+esc(song.sourceTone)+'</span>' : ''}${song.updatedAt ? `<span>Atualizada em ${fmtDate(song.updatedAt)}</span>` : ''}</footer>
+  </section>`;
+}
+
+function instrumentName(value) { return ({ violao:'violão/guitarra', teclado:'teclado' })[value] || 'instrumento'; }
+function keyIndex(key) { const index = rootIndex(key); return index < 0 ? 0 : index; }
+
+async function setPractice(songId,add){
+  const response=await fetch(`/api/practice/${encodeURIComponent(songId)}`,{method:add?'POST':'DELETE'});
+  if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result.error||'Não foi possível atualizar a lista de prática.');}
+  if(add)practiceItems=await response.json();else practiceItems=practiceItems.filter(item=>item.songId!==songId);
+}
+async function savePracticeOrder(ids){
+  const response=await fetch('/api/practice/order',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({songIds:ids})});
+  const result=await response.json();if(!response.ok)throw new Error(result.error||'Não foi possível salvar a ordem.');practiceItems=result;
+}
+// Na Vercel, arquivos vão direto do navegador para o Vercel Blob (o servidor só
+// aceita até 4,5 MB por requisição). Localmente, o envio continua pelo servidor.
+let storageModeRequest=null;
+function serverStorageMode(){
+  storageModeRequest ||= fetch('/api/health').then(response=>response.ok?response.json():{}).then(info=>info.storage||'local').catch(()=>'local');
+  return storageModeRequest;
+}
+async function directUpload(file,kind){
+  if(!file||await serverStorageMode()!=='blob')return null;
+  const {upload}=await import('@vercel/blob/client');
+  const extension=(String(file.name||'').match(/\.[A-Za-z0-9]{1,8}$/)?.[0]||'').toLowerCase();
+  const pathname=`${kind==='import'?'import':`media/${kind}`}/${crypto.randomUUID()}${extension}`;
+  const blob=await upload(pathname,file,{access:'public',handleUploadUrl:'/api/blob/upload',clientPayload:JSON.stringify({kind}),multipart:file.size>8*1024*1024,contentType:file.type||undefined});
+  return {blobUrl:blob.url,name:file.name,type:file.type,size:file.size};
+}
+
+async function apiResult(response,fallback='Não foi possível concluir esta ação.'){
+  const type=response.headers.get('content-type')||'';
+  if(!type.includes('application/json'))return {error:fallback};
+  return response.json().catch(()=>({error:fallback}));
+}
+async function refreshServiceEvents(){
+  const response=await fetch('/api/services');
+  const result=await apiResult(response,'Não foi possível atualizar os cultos.');
+  if(!response.ok)throw new Error(result.error);
+  serviceEvents=result;render();
+}
+async function saveServiceEvent(event){
+  event.preventDefault();
+  const form=document.querySelector("#service-form"),limited=form?.dataset.limited==="true",existing=serviceEvents.find(item=>item.id===editingServiceId);
+  const errorBox=document.querySelector("#service-error"),date=document.querySelector("#service-date")?.value||existing?.date;
+  const songIds=[...document.querySelectorAll("[name=service-song]:checked")].map(input=>input.value),selectedIds=new Set(songIds);
+  const songKeys=Object.fromEntries([...document.querySelectorAll("[data-service-key]")].filter(select=>selectedIds.has(select.dataset.serviceKey)).map(select=>[select.dataset.serviceKey,select.value]));
+  const songCategories=Object.fromEntries([...document.querySelectorAll("[data-service-category]")].filter(select=>selectedIds.has(select.dataset.serviceCategory)).map(select=>[select.dataset.serviceCategory,select.value]));
+  const ministerId=document.querySelector("#service-minister")?.value||"",location=document.querySelector("#service-location")?.value.trim()||"",serviceTime=document.querySelector("#service-time")?.value||"18:00",rehearsalAt=document.querySelector("#service-rehearsal")?.value||"",type=form?.dataset.eventType||"cult",description=document.querySelector("#service-description")?.value.trim()||"";
+  const submit=event.submitter;if(submit)submit.disabled=true;
+  try{
+    const payload=limited?{songIds,songKeys,songCategories}:{type,description,location,date,serviceTime,rehearsalAt,ministerId,songIds,songKeys,songCategories};
+    const response=await fetch(editingServiceId?"/api/services/"+encodeURIComponent(editingServiceId):"/api/services",{method:editingServiceId?"PATCH":"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const result=await apiResult(response,"Não foi possível salvar o evento.");if(!response.ok)throw new Error(result.error||"Não foi possível salvar o evento.");
+    if(editingServiceId)serviceEvents=serviceEvents.map(item=>item.id===result.id?result:item);else serviceEvents=[...serviceEvents,result].sort((a,b)=>a.date.localeCompare(b.date));
+    editingServiceId=null;render();showToast((type==="rehearsal"?"Ensaio":type==="meeting"?"Reunião":"Culto")+" salvo e atualizado para todos.");
+  }catch(error){if(errorBox)errorBox.textContent=error.message;if(submit)submit.disabled=false;}
+}
+
+function moveWithinActiveService(offset){
+  const service=serviceEvents.find(item=>item.id===activeServiceId);
+  if(!service)return false;
+  const currentIndex=service.songIds.indexOf(selectedId),nextIndex=currentIndex+offset;
+  if(currentIndex<0||nextIndex<0||nextIndex>=service.songIds.length)return false;
+  const nextId=service.songIds[nextIndex],song=songs.find(item=>item.id===nextId);
+  if(!song)return false;
+  selectedId=nextId;
+  targetKey=serviceSongKey(service,song);
+  servicePresentationTransition=offset>0?'next':'previous';
+  render();
+  servicePresentationTransition='';
+  document.querySelector('.service-presentation-body,.lyrics-card')?.scrollTo({top:0,behavior:'instant'});
+  return true;
+}
+
+function closeServicePresentation(){
+  servicePresentationMode=false;
+  servicePresentationTransition='';
+  selectedId=null;
+  openServiceId=activeServiceId;
+  targetKey='';
+  render();
+}
+
+function bindHoldReorder(container, selector, datasetKey, commit) {
+  if (!container) return;
+  let pendingRow=null,activeRow=null,dragPreview=null,holdTimer=0,startX=0,startY=0,inputMode='',suppressClickUntil=0,dragOffsetY=0;
+  const rows=()=>[...container.querySelectorAll(selector)];
+  const renumber=()=>rows().forEach((row,index)=>{const number=row.querySelector('.order-number');if(number)number.textContent=String(index+1);});
+  const cancelPending=()=>{clearTimeout(holdTimer);holdTimer=0;pendingRow=null;};
+  const animateReflow=before=>{
+    rows().filter(row=>row!==activeRow).forEach(row=>{
+      const oldTop=before.get(row),newTop=row.getBoundingClientRect().top,delta=oldTop==null?0:oldTop-newTop;
+      if(Math.abs(delta)>1)row.animate?.([{transform:`translateY(${delta}px)`},{transform:'translateY(0)'}],{duration:190,easing:'cubic-bezier(.22,.75,.22,1)'});
+    });
+  };
+  const activate=()=>{
+    if(!pendingRow||activeRow)return;
+    clearTimeout(holdTimer);holdTimer=0;activeRow=pendingRow;pendingRow=null;
+    const rect=activeRow.getBoundingClientRect();
+    dragOffsetY=Math.max(10,Math.min(rect.height-10,startY-rect.top));
+    const previewItem=activeRow.cloneNode(true);
+    previewItem.classList.add('reorder-preview-item');
+    previewItem.removeAttribute('id');
+    dragPreview=document.createElement('div');
+    dragPreview.className='reorder-drag-preview service-event-card';
+    dragPreview.appendChild(previewItem);
+    Object.assign(dragPreview.style,{position:'fixed',left:`${rect.left}px`,top:`${rect.top}px`,width:`${rect.width}px`,height:`${rect.height}px`,margin:'0',zIndex:'10020',pointerEvents:'none'});
+    document.body.appendChild(dragPreview);
+    activeRow.classList.add('reorder-origin');
     activeRow.style.visibility='hidden';
     document.body.classList.add('reordering');navigator.vibrate?.(25);
   };
@@ -2070,4 +2424,3 @@ if ('serviceWorker' in navigator) window.addEventListener('load', async () => {
 });
 loadBranding(()=>isAdmin);
 loadLibrary();
-
