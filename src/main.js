@@ -1426,7 +1426,18 @@ function bindEvents() {
   document.querySelectorAll('[data-page]').forEach((button) => button.addEventListener('click', async (event) => { event.preventDefault(); adminMenuOpen=''; notificationOpen=false; document.body.classList.remove('mobile-menu-open'); currentPage = button.dataset.page; selectedId = null; activeServiceId = null; servicePresentationMode=false; query = ''; activeLetter = ''; targetKey = ''; if(currentPage==='audit'&&isAdmin){const response=await fetch('/api/admin/audit');if(response.ok)auditEntries=await response.json();} render(); }));
   document.querySelectorAll('[data-nav-group]').forEach(button=>button.addEventListener('click',()=>{adminMenuOpen=adminMenuOpen===button.dataset.navGroup?'':button.dataset.navGroup;render();document.body.classList.add('mobile-menu-open');}));
   document.querySelector('#notification-toggle')?.addEventListener('click',()=>{notificationOpen=!notificationOpen;render();});
-  document.querySelectorAll('[data-notification]').forEach(button=>button.addEventListener('click',async()=>{await fetch(`/api/notifications/${encodeURIComponent(button.dataset.notification)}/read`,{method:'POST'});notifications=notifications.map(item=>item.id===button.dataset.notification?{...item,read:true}:item);const page=button.dataset.notificationPage||((button.dataset.notificationType==='request')?'requests':(button.dataset.notificationEvent?'services':''));if(page==='requests'){currentPage='requests';}else if(page==='services'){currentPage='services';openServiceId=button.dataset.notificationTarget||button.dataset.notificationEvent||null;}notificationOpen=false;render();}));
+  document.querySelectorAll('[data-notification]').forEach(button=>button.addEventListener('click',async()=>{
+    await fetch(`/api/notifications/${encodeURIComponent(button.dataset.notification)}`,{method:'POST'});
+    notifications=notifications.map(item=>item.id===button.dataset.notification?{...item,read:true}:item);
+    const page=button.dataset.notificationPage||((button.dataset.notificationType==='request')?'requests':(button.dataset.notificationEvent?'services':''));
+    if(page==='requests'){
+      currentPage='requests';selectedId=null;activeServiceId=null;servicePresentationMode=false;targetKey='';
+    }else if(page==='services'){
+      currentPage='services';selectedId=null;activeServiceId=null;servicePresentationMode=false;targetKey='';openServiceId=button.dataset.notificationTarget||button.dataset.notificationEvent||null;
+      try{const response=await fetch('/api/services');if(response.ok)serviceEvents=await response.json();}catch{}
+    }
+    notificationOpen=false;render();
+  }));
   document.querySelectorAll('[data-revert-audit]').forEach(button=>button.addEventListener('click',async()=>{if(!confirm('Reverter esta alteração? O estado anterior será restaurado.'))return;const response=await fetch(`/api/admin/audit/${encodeURIComponent(button.dataset.revertAudit)}/revert`,{method:'POST'});const result=await apiResult(response);if(!response.ok)return showToast(result.error);await loadLibrary();showToast('Alteração revertida.');}));
   document.querySelectorAll('[data-audit-detail]').forEach(button=>button.addEventListener('click',()=>{selectedAuditId=button.dataset.auditDetail;render();}));
   for(const id of ['audit-detail-close','audit-detail-ok'])document.querySelector(`#${id}`)?.addEventListener('click',()=>{selectedAuditId='';render();});
