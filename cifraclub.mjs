@@ -4,6 +4,12 @@ const browserHeaders = {
   Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
   'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.7',
   'Cache-Control': 'no-cache',
+  Referer: 'https://www.cifraclub.com.br/',
+  'Sec-Fetch-Dest': 'document',
+  'Sec-Fetch-Mode': 'navigate',
+  'Sec-Fetch-Site': 'same-origin',
+  'Sec-Fetch-User': '?1',
+  'Upgrade-Insecure-Requests': '1',
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Safari/537.36',
 };
 const wait = (milliseconds) => new Promise(resolve => setTimeout(resolve,milliseconds));
@@ -25,19 +31,22 @@ function plain(html) {
       return n <= 0x10ffff ? String.fromCodePoint(n) : raw;
     }).replace(/\u00a0/g,' ').replace(/[\u200b\ufeff]/g,'');
 }
-function youtubeUrlFromHtml(html){
-  const rawMatches=String(html||'').match(/https?:\\?\/\\?\/(?:www\\.)?(?:youtube\\.com|youtu\\.be)[^"'\\s<>)]+/gi)||[];
-  for(const raw of rawMatches){try{const normalized=raw.replace(/\\\//g,'/').replace(/&amp;/g,'&');const url=new URL(normalized);const host=url.hostname.replace(/^www\./,'').toLowerCase();let id='';if(host==='youtu.be')id=url.pathname.slice(1).split(/[/?#]/)[0];else if(host==='youtube.com')id=url.searchParams.get('v')||url.pathname.match(/\/embed\/([^/?#]+)/)?.[1]||'';if(/^[A-Za-z0-9_-]{6,20}$/.test(id))return 'https://www.youtube.com/watch?v='+id;}catch{}}
-  return '';
+function decodeTransportHtml(value) {
+  return String(value || '')
+    .replace(/\\u003[cC]/g,'<').replace(/\\u003[eE]/g,'>')
+    .replace(/\\u0026/g,'&').replace(/\\u0022/g,'"').replace(/\\u0027/g,"'")
+    .replace(/\\\//g,'/');
 }
 export function extractScore(html, url) {
+  html = decodeTransportHtml(html);
   const blocks = [...html.matchAll(/(<pre\b[^>]*>)([\s\S]*?)<\/pre\s*>/gi)];
   const block = blocks.find(([_,tag]) => /\bdata-chord-content\b/i.test(tag))
     || blocks.find(([_,tag,body]) => /cifra_cnt|data-chord-name|<b[ >]/i.test(tag+body))
     || blocks.map(candidate => ({candidate,size:plain(candidate[2]).trim().length}))
       .filter(item => item.size >= 40).sort((a,b) => b.size-a.size)[0]?.candidate;
-  const legacy = !block && html.match(/<div\b[^>]*class=["'][^"']*\bcifra_cnt\b[^"']*["'][^>]*>([\s\S]*?)<\/div>/i);
-  const content = block?.[2] || legacy?.[1];
+  const legacy = !block && html.match(/<(?:div|section|article)\b[^>]*(?:class|id)=["'][^"']*(?:\bcifra_cnt\b|\bcifra-content\b|\bcifra_cnt_container\b)[^"']*["'][^>]*>([\s\S]*?)<\/(?:div|section|article)>/i);
+  const dataBlock = !block && !legacy && html.match(/<(?:div|section|article)\b[^>]*\bdata-chord-content\b[^>]*>([\s\S]*?)<\/(?:div|section|article)>/i);
+  const content = block?.[2] || legacy?.[1] || dataBlock?.[1];
   if (!content) throw new Error('A página abriu, mas o texto da cifra não foi encontrado.');
   const marked = plain(content.replace(/[\uE000\uE001]/g,'')
     .replace(/<span\b[^>]*class=["']tab["'][^>]*>[\s\S]*?<\/span>/gi,'')
@@ -60,46 +69,61 @@ export function extractScore(html, url) {
   const title = plain(heading || html.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+-\s+Cifra Club$/i,'').trim();
   const tone = plain(html.match(/<button\b[^>]*data-anchor=["']--chord-tone["'][^>]*>([\s\S]*?)<\/button>/i)?.[1] || '').trim();
   const originalKey = (tone.match(/forma de ([A-G][b#]?)/i) || tone.match(/^([A-G][b#]?)/))?.[1];
-  return {title,text,marks,originalKey,youtubeUrl:youtubeUrlFromHtml(html),sourceName:title || 'Cifra Club',sourceType:'cifraclub',relativePath:url,sourceTone:tone};
+  return {title,text,marks,originalKey,sourceName:title || 'Cifra Club',sourceType:'cifraclub',relativePath:url,sourceTone:tone};
 }
 export async function readCifraClub(value) {
   const initialUrl = songUrl(value);
   let lastError;
   for (let attempt=0; attempt<3; attempt++) {
-    let url = initialUrl;
     const signal = AbortSignal.timeout(25000);
-    try {
-      for (let redirects=0; redirects<5; redirects++) {
-        const response = await fetch(url,{signal,redirect:'manual',headers:browserHeaders});
-        if ([301,302,303,307,308].includes(response.status)) {
-          await response.body?.cancel();
-          url = songUrl(response.headers.get('location'),url);
-          continue;
-        }
-        if (!response.ok) {
-          await response.body?.cancel();
-          const error = new Error('O Cifra Club respondeu com o código '+response.status+'.');
-          error.retryable = retryableStatus.has(response.status);
-          throw error;
-        }
-        const chunks = [];
-        let bytes = 0;
-        for await (const chunk of response.body) {
-          bytes += chunk.length;
-          if (bytes > 12*1024*1024) throw new Error('A página é grande demais para importar.');
-          chunks.push(chunk);
-        }
-        return extractScore(Buffer.concat(chunks).toString('utf8'),url.href);
-      }
-      throw new Error('O link redirecionou muitas vezes.');
-    } catch (error) {
-      if (signal.aborted) lastError = new Error('O Cifra Club demorou para responder.');
-      else if (error instanceof TypeError) lastError = new Error('O servidor do app não conseguiu se conectar ao Cifra Club.');
-      else lastError = error;
-      const canRetry = attempt < 2 && (signal.aborted || error instanceof TypeError || error.retryable);
-      if (!canRetry) throw lastError;
-      await wait(500 * (attempt + 1));
+    const candidates = [initialUrl];
+    if (initialUrl.hostname === 'www.cifraclub.com.br' || initialUrl.hostname === 'cifraclub.com.br') {
+      const mobile = new URL(initialUrl);
+      mobile.hostname = 'm.cifraclub.com.br';
+      candidates.push(mobile);
     }
+    for (const candidate of candidates) {
+      let url = candidate;
+      try {
+        for (let redirects=0; redirects<5; redirects++) {
+          const response = await fetch(url,{signal,redirect:'manual',headers:browserHeaders});
+          if ([301,302,303,307,308].includes(response.status)) {
+            await response.body?.cancel();
+            url = songUrl(response.headers.get('location'),url);
+            continue;
+          }
+          if (!response.ok) {
+            await response.body?.cancel();
+            const error = new Error('O Cifra Club respondeu com o código '+response.status+'.');
+            error.retryable = retryableStatus.has(response.status);
+            throw error;
+          }
+          const chunks = [];
+          let bytes = 0;
+          for await (const chunk of response.body) {
+            bytes += chunk.length;
+            if (bytes > 12*1024*1024) throw new Error('A página é grande demais para importar.');
+            chunks.push(chunk);
+          }
+          try {
+            return extractScore(Buffer.concat(chunks).toString('utf8'),url.href);
+          } catch (error) {
+            error.retryable = true;
+            throw error;
+          }
+        }
+        throw new Error('O link redirecionou muitas vezes.');
+      } catch (error) {
+        if (signal.aborted) lastError = new Error('O Cifra Club demorou para responder.');
+        else if (error instanceof TypeError) lastError = new Error('O servidor do app não conseguiu se conectar ao Cifra Club.');
+        else lastError = error;
+        if (!error.retryable && !(error instanceof TypeError) && !signal.aborted) break;
+      }
+    }
+    const canRetry = attempt < 2 && (signal.aborted || lastError?.retryable || lastError?.message.includes('conectar'));
+    if (!canRetry) throw lastError;
+    await wait(500 * (attempt + 1));
   }
   throw lastError;
 }
+
