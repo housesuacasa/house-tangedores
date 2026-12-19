@@ -83,6 +83,19 @@ test('usa o maior bloco pre como alternativa quando a página muda a marcação'
   assert.deepEqual(score.chords.map(c=>c.symbol),['C#m','A9','E']);
 });
 
+test('extrai o formato atual do Cifra Club com data-chord-name', () => {
+  const payload = extractScore(`<h1>A Alegria do Senhor</h1>
+    <pre class="_crVx" data-chord-content="true" data-song-part="true">
+      <div class="kvMV">​INTRO:<b data-chord-name="A">A</b> <b data-chord-name="Bm">Bm</b>
+      </div><div class="kvMV">​        <b data-chord-name="D/F#">D/F#</b>
+      ​A ALEGRIA DO SENHOR ESTÁ AQUI</div>
+    </pre>`, 'https://www.cifraclub.com.br/xandao-de-deus/a-alegria-do-senhor/');
+  const score = parseCifraClubScore(payload.text, payload.marks);
+  assert.equal(payload.title, 'A Alegria do Senhor');
+  assert.match(score.text, /A ALEGRIA DO SENHOR ESTÁ AQUI/);
+  assert.deepEqual(score.chords.map(c=>c.symbol), ['A','Bm','D/F#']);
+});
+
 const main = readFileSync(new URL('./src/main.js',import.meta.url),'utf8');
 function editorHarness() {
   const elements=new Map();
@@ -130,3 +143,4 @@ test('salvar rascunho cria uma única música mesmo com duplo clique',async()=>{
   assert.equal(context.syncCount,1);
   assert.equal(element('#edit-dialog').open,false);
 });
+
