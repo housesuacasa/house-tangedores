@@ -102,6 +102,7 @@ export async function readCifraClub(value) {
       candidates.push(`https://r.jina.ai/http://${initialUrl.hostname}${initialUrl.pathname}`);
     }
     for (const candidate of candidates) {
+      const proxy = typeof candidate === 'string';
       let url = candidate;
       try {
         for (let redirects=0; redirects<5; redirects++) {
