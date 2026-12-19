@@ -137,7 +137,7 @@ export async function readCifraClub(value) {
         if (signal.aborted) lastError = new Error('O Cifra Club demorou para responder.');
         else if (error instanceof TypeError) lastError = new Error('O servidor do app não conseguiu se conectar ao Cifra Club.');
         else lastError = error;
-        if (!error.retryable && !(error instanceof TypeError) && !signal.aborted) break;
+        // Tente os demais candidatos (incluindo o leitor alternativo) antes de desistir.
       }
     }
     const canRetry = attempt < 2 && (signal.aborted || lastError?.retryable || lastError?.message.includes('conectar'));
