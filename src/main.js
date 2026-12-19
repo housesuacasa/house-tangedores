@@ -1342,7 +1342,7 @@ function bindLessonQuizEditor(){
 }
 
 function bindEvents() {
-  applyBranding(isAdmin);
+
   bindLessonQuizEditor();
   document.querySelector('.app-shell')?.addEventListener('click',event=>{
     let changed=false;
@@ -1538,8 +1538,7 @@ function bindEvents() {
   document.querySelector('#file-input')?.addEventListener('change', (event) => importFiles(event.target.files));
   document.querySelector('#folder-input')?.addEventListener('change', (event) => importFiles(event.target.files));
   document.querySelector('#import-file-submit')?.addEventListener('click', () => document.querySelector('#file-input')?.click());
-  document.querySelector('#import-url-submit')?.addEventListener('click', () => importFromUrl(false));
-  document.querySelector('#import-paste')?.addEventListener('click', () => importFromUrl(true));
+    document.querySelector('#import-paste')?.addEventListener('click', () => importFromUrl(true));
   document.querySelector('#import-audio-search')?.addEventListener('click', event => {
     const input=event.currentTarget,hidden=document.querySelector('#import-audio-song');
     if(hidden?.value){hidden.value='';input.value='';delete input.dataset.selectedSongTitle;input.classList.remove('has-selection');updateImportAudioMatches('',true);}
