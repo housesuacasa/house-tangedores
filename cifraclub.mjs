@@ -49,8 +49,7 @@ function extractReaderScore(markdown, url) {
     let plainLine = '';
     const lineMarks = [];
     for (const match of sourceLine.matchAll(/\*\*([^*\n]+)\*\*/g)) {
-      const before = sourceLine.slice(cursor, match.index).replace(/\u200b/g,'');
-      plainLine += before;
+      plainLine += sourceLine.slice(cursor, match.index).replace(/\u200b/g,'');
       const symbol = match[1].trim();
       if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(symbol)) {
         lineMarks.push({symbol,position:plainLine.length});
@@ -60,12 +59,20 @@ function extractReaderScore(markdown, url) {
       cursor = match.index + match[0].length;
     }
     plainLine += sourceLine.slice(cursor).replace(/\u200b/g,'');
-    const leading = (plainLine.match(/^\s*/) || [''])[0].length;
     const lyric = plainLine.trim();
     if (!lyric && !lineMarks.length) continue;
     const line = output.length;
     output.push(lyric);
-    for (const mark of lineMarks) marks.push({line,position:Math.max(0,mark.position-leading),symbol:mark.symbol});
+    if (!lineMarks.length) continue;
+    const firstText = plainLine.search(/\S/);
+    const prefix = firstText >= 0 && lineMarks.every(mark => mark.position <= firstText);
+    const words = [...lyric.matchAll(/\S+/g)].map(match => match.index);
+    const positions = prefix && lineMarks.length > 1
+      ? words.slice(-lineMarks.length)
+      : lineMarks.map(mark => Math.max(0, mark.position - Math.max(0, firstText)));
+    for (const [index, mark] of lineMarks.entries()) {
+      marks.push({line,position:Math.max(0,positions[index] ?? 0),symbol:mark.symbol});
+    }
   }
   const text = output.join('\n');
   if (!text.trim()) throw new Error('A página abriu sem letra ou cifras legíveis.');
