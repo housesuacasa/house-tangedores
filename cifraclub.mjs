@@ -41,17 +41,33 @@ function extractReaderScore(markdown, url) {
   const raw = String(markdown || '');
   const title = raw.match(/^Title:\s*(.+)$/im)?.[1]?.replace(/\s+-\s+Cifra Club$/i,'').trim() || '';
   const source = raw.split(/\nMarkdown Content:\s*/i)[1] || raw;
-  const lines = source.split(/\r?\n/);
   const marks = [];
-  const text = lines.map((line, lineIndex) => {
-    let plainLine = line.replace(/\u200b/g,'');
-    plainLine = plainLine.replace(/\*\*([^*\n]+)\*\*/g, (_, symbol, index) => {
-      const clean = symbol.trim();
-      if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(clean)) marks.push({line:lineIndex,position:index,symbol:clean});
-      return symbol;
-    });
-    return plainLine.replace(/\s+$/,'').trim();
-  }).filter(line => line && !/^Title:|^URL Source:|^Final URL:|^Markdown Content:/i.test(line)).join('\n');
+  const output = [];
+  for (const sourceLine of source.split(/\r?\n/)) {
+    if (!sourceLine.trim() || /^(?:Title:|URL Source:|Final URL:|Markdown Content:)/i.test(sourceLine.trim())) continue;
+    let cursor = 0;
+    let plainLine = '';
+    const lineMarks = [];
+    for (const match of sourceLine.matchAll(/\*\*([^*\n]+)\*\*/g)) {
+      const before = sourceLine.slice(cursor, match.index).replace(/\u200b/g,'');
+      plainLine += before;
+      const symbol = match[1].trim();
+      if (/^[A-G][#b]?(?:(?:maj|min|sus|dim|aug|add|omit|no|m|M|[+\-#b\d(),])|\/[A-G][#b]?)*$/.test(symbol)) {
+        lineMarks.push({symbol,position:plainLine.length});
+      } else {
+        plainLine += symbol;
+      }
+      cursor = match.index + match[0].length;
+    }
+    plainLine += sourceLine.slice(cursor).replace(/\u200b/g,'');
+    const leading = (plainLine.match(/^\s*/) || [''])[0].length;
+    const lyric = plainLine.trim();
+    if (!lyric && !lineMarks.length) continue;
+    const line = output.length;
+    output.push(lyric);
+    for (const mark of lineMarks) marks.push({line,position:Math.max(0,mark.position-leading),symbol:mark.symbol});
+  }
+  const text = output.join('\n');
   if (!text.trim()) throw new Error('A página abriu sem letra ou cifras legíveis.');
   return {title,text,marks,sourceName:title || 'Cifra Club',sourceType:'cifraclub',relativePath:url,sourceTone:''};
 }
