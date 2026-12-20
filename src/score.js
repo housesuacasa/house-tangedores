@@ -140,6 +140,7 @@ export function parseCifraClubScore(source, marks) {
     if (excluded.has(i)) continue;
     let line=normalize(lines[i]);
     const heading=line.match(/^\s*\[([^\]]+)\]\s*/);
+    const taggedLine = markedLines.has(i);
     let chords=chordsOn(lines[i],i);
     if (heading && !isChord(heading[1])) {
       const label=heading[1].toLocaleLowerCase('pt-BR');
@@ -156,7 +157,7 @@ export function parseCifraClubScore(source, marks) {
       chords=chords.filter(c=>c.position>=heading[0].length).map(c=>({...c,position:c.position-heading[0].length}));
       if (!line.trim()) continue;
     }
-    if (chords.length && !remainder(line,chords)) {
+    if (chords.length && !taggedLine && !remainder(line,chords)) {
       if (waiting) push('');
       waiting=chords;
       continue;
@@ -164,7 +165,7 @@ export function parseCifraClubScore(source, marks) {
     if (!line.trim()) { push(''); continue; }
     if (/^\s*(?:\((?:repete|repetir|passagem|\d+\s*x)[^)]*\)|\d+\s*x|Tom\s*:.*|Capotraste\s*:.*|Afinação\s*:.*)\s*$/i.test(line)) continue;
     // Cifras entre colchetes na colagem manual também são aceitas.
-    const inline=waiting || [];
+    const inline=waiting || (taggedLine ? chords : []);
     let removed=0;
     line=line.replace(/\[([^\]\n]+)\]/g,(whole,symbol,index)=>{
       if (!isChord(symbol)) return whole;
